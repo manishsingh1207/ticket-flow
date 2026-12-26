@@ -1,57 +1,55 @@
 import { Router } from "express";
-import type {
-  Request,
-  Response,
-  NextFunction,
-} from "express";
+import type { Request, Response, NextFunction } from "express";
 
 import * as ticketController from "../controllers/ticket.controller.js";
 
+import { validate } from "../middlewares/validate.middleware.js";
+
+import {
+  createTicketSchema,
+  updateTicketSchema,
+  ticketQuerySchema,
+} from "../validators/ticket.validator.js";
+
 const router = Router();
 
-// Forward asynchronous errors to error middleware
+// Asynchronous error handling
 const asyncHandler = (
-  handler: (req: Request, res: Response) => Promise<void>
+  handler: (req: Request, res: Response) => Promise<void>,
 ) => {
-  return (
-    req: Request,
-    res: Response,
-    next: NextFunction
-  ) => {
+  return (req: Request, res: Response, next: NextFunction) => {
     handler(req, res).catch(next);
   };
 };
 
 // Dashboard statistics
-router.get(
-  "/stats",
-  asyncHandler(ticketController.getTicketStats)
-);
+router.get("/stats", asyncHandler(ticketController.getTicketStats));
 
-// Ticket CRUD operations
+// Get all tickets
 router.get(
   "/",
-  asyncHandler(ticketController.getTickets)
+  validate(ticketQuerySchema, "query"),
+  asyncHandler(ticketController.getTickets),
 );
 
-router.get(
-  "/:id",
-  asyncHandler(ticketController.getTicketById)
-);
+// Get single ticket
+router.get("/:id", asyncHandler(ticketController.getTicketById));
 
+// Create ticket
 router.post(
   "/",
-  asyncHandler(ticketController.createTicket)
+  validate(createTicketSchema),
+  asyncHandler(ticketController.createTicket),
 );
 
+// Update ticket
 router.patch(
   "/:id",
-  asyncHandler(ticketController.updateTicket)
+  validate(updateTicketSchema),
+  asyncHandler(ticketController.updateTicket),
 );
 
-router.delete(
-  "/:id",
-  asyncHandler(ticketController.deleteTicket)
-);
+// Delete ticket
+router.delete("/:id", asyncHandler(ticketController.deleteTicket));
 
 export default router;

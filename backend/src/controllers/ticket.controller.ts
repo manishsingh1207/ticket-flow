@@ -2,43 +2,22 @@ import type { Request, Response } from "express";
 import * as ticketService from "../services/ticket.service.js";
 import type { ITicket } from "../models/ticket.model.js";
 import { AppError } from "../utils/app-error.js";
+import type {
+  CreateTicketInput,
+  UpdateTicketInput,
+  TicketQuery,
+} from "../validators/ticket.validator.js";
 
-// Allow only editable ticket fields
-const getTicketData = (
-  body: unknown
-): Partial<ITicket> => {
-  if (!body || typeof body !== "object" || Array.isArray(body)) {
-    throw new AppError(400, "Invalid request body");
-  }
-
-  const allowedFields = [
-    "title",
-    "description",
-    "customerName",
-    "customerEmail",
-    "priority",
-    "status",
-  ];
-
-  return Object.fromEntries(
-    Object.entries(body).filter(([key]) =>
-      allowedFields.includes(key)
-    )
-  ) as Partial<ITicket>;
-};
-
-// GET /api/tickets
 export const getTickets = async (
   req: Request,
   res: Response
 ) => {
-  const { search, status, priority } = req.query;
+  const filters: TicketQuery =
+    res.locals.validatedQuery;
 
-  const tickets = await ticketService.getTickets({
-    ...(typeof search === "string" ? { search } : {}),
-    ...(typeof status === "string" ? { status } : {}),
-    ...(typeof priority === "string" ? { priority } : {}),
-  });
+  const tickets = await ticketService.getTickets(
+    filters
+  );
 
   res.status(200).json({
     success: true,
@@ -67,7 +46,8 @@ export const createTicket = async (
   req: Request,
   res: Response
 ) => {
-  const data = getTicketData(req.body);
+  const data: CreateTicketInput = req.body;
+
   const ticket = await ticketService.createTicket(data);
 
   res.status(201).json({
@@ -82,11 +62,7 @@ export const updateTicket = async (
   req: Request,
   res: Response
 ) => {
-  const data = getTicketData(req.body);
-
-  if (Object.keys(data).length === 0) {
-    throw new AppError(400, "No ticket fields provided");
-  }
+  const data: UpdateTicketInput = req.body;
 
   const ticket = await ticketService.updateTicket(
     String(req.params.id),

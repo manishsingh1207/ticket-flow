@@ -5,6 +5,7 @@ import type {
 } from "express";
 
 import mongoose from "mongoose";
+import { ZodError } from "zod";
 import { AppError } from "../utils/app-error.js";
 
 export const errorHandler = (
@@ -18,16 +19,31 @@ export const errorHandler = (
     return;
   }
 
-  // Application errors
+  // Zod validation errors
+  if (error instanceof ZodError) {
+    res.status(400).json({
+      success: false,
+      message: "Validation failed",
+      errors: error.issues.map((issue) => ({
+        field: issue.path.map(String).join(".") || "request",
+        message: issue.message,
+      })),
+    });
+
+    return;
+  }
+
+  // Custom application errors
   if (error instanceof AppError) {
     res.status(error.statusCode).json({
       success: false,
       message: error.message,
     });
+
     return;
   }
 
-  // Mongoose validation errors
+  // Mongoose errors
   if (
     error instanceof mongoose.Error.ValidationError ||
     error instanceof mongoose.Error.CastError
@@ -36,10 +52,11 @@ export const errorHandler = (
       success: false,
       message: error.message,
     });
+
     return;
   }
 
-  // Malformed JSON request body
+  // Invalid JSON
   if (
     error instanceof SyntaxError &&
     "status" in error &&
@@ -49,10 +66,11 @@ export const errorHandler = (
       success: false,
       message: "Invalid JSON request body",
     });
+
     return;
   }
 
-  // Unexpected server errors
+  // Unexpected errors
   console.error(error);
 
   res.status(500).json({
