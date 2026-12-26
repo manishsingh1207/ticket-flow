@@ -1,7 +1,7 @@
-import { Request, Response } from "express";
-import * as ticketService from "../services/ticket.service";
-import { ITicket } from "../models/ticket.model";
-import { AppError } from "../utils/app-error";
+import type { Request, Response } from "express";
+import * as ticketService from "../services/ticket.service.js";
+import type { ITicket } from "../models/ticket.model.js";
+import { AppError } from "../utils/app-error.js";
 
 // Allow only editable ticket fields
 const getTicketData = (
@@ -35,9 +35,9 @@ export const getTickets = async (
   const { search, status, priority } = req.query;
 
   const tickets = await ticketService.getTickets({
-    search: typeof search === "string" ? search : undefined,
-    status: typeof status === "string" ? status : undefined,
-    priority: typeof priority === "string" ? priority : undefined,
+    ...(typeof search === "string" ? { search } : {}),
+    ...(typeof status === "string" ? { status } : {}),
+    ...(typeof priority === "string" ? { priority } : {}),
   });
 
   res.status(200).json({

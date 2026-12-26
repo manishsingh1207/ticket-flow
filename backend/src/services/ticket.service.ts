@@ -1,5 +1,6 @@
-import Ticket, { ITicket } from "../models/ticket.model";
-import { AppError } from "../utils/app-error";
+import Ticket from "../models/ticket.model.js";
+import type { ITicket } from "../models/ticket.model.js";
+import { AppError } from "../utils/app-error.js";
 
 interface TicketFilters {
   search?: string;
@@ -18,20 +19,14 @@ const validateId = (id: string): void => {
 export const getTickets = async (
   filters: TicketFilters
 ) => {
-  const query: {
-    status?: string;
-    priority?: string;
-    $or?: Array<
-      { title: RegExp } | { customerEmail: RegExp }
-    >;
-  } = {};
+  const query = Ticket.find();
 
   if (filters.status) {
-    query.status = filters.status;
+    query.where("status", filters.status);
   }
 
   if (filters.priority) {
-    query.priority = filters.priority;
+    query.where("priority", filters.priority);
   }
 
   if (filters.search?.trim()) {
@@ -41,13 +36,13 @@ export const getTickets = async (
 
     const regex = new RegExp(escapedSearch, "i");
 
-    query.$or = [
+    query.or([
       { title: regex },
       { customerEmail: regex },
-    ];
+    ]);
   }
 
-  return await Ticket.find(query).sort({
+  return await query.sort({
     createdAt: -1,
   });
 };

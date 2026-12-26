@@ -2,8 +2,8 @@ import express from "express";
 import cors from "cors";
 import dotenv from "dotenv";
 
-import ticketRoutes from "./routes/ticket.routes";
-import { errorHandler } from "./middlewares/error.middleware";
+import ticketRoutes from "./routes/ticket.routes.js";
+import { errorHandler } from "./middlewares/error.middleware.js";
 
 dotenv.config();
 

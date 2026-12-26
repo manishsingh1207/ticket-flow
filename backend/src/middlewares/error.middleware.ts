@@ -1,11 +1,11 @@
-import {
+import type {
   Request,
   Response,
   NextFunction,
 } from "express";
 
 import mongoose from "mongoose";
-import { AppError } from "../utils/app-error";
+import { AppError } from "../utils/app-error.js";
 
 export const errorHandler = (
   error: unknown,

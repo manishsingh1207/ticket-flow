@@ -61,7 +61,7 @@ const ticketSchema = new Schema<ITicket>(
 );
 
 // Mongoose Model
-const Ticket = mongoose.model<ITicket>(
+const Ticket = mongoose.model(
   "Ticket",
   ticketSchema
 );

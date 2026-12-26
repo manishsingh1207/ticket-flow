@@ -1,11 +1,11 @@
-import {
-  Router,
+import { Router } from "express";
+import type {
   Request,
   Response,
   NextFunction,
 } from "express";
 
-import * as ticketController from "../controllers/ticket.controller";
+import * as ticketController from "../controllers/ticket.controller.js";
 
 const router = Router();
 
