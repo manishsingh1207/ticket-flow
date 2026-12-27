@@ -32,3 +32,21 @@ export interface TicketFilterValues {
   status: TicketStatus | "";
   priority: TicketPriority | "";
 }
+
+export interface ApiResponse<T> {
+  success: boolean;
+  message?: string;
+  data: T;
+  count?: number;
+}
+
+export interface ApiValidationError {
+  field: string;
+  message: string;
+}
+
+export interface ApiErrorResponse {
+  success: false;
+  message: string;
+  errors?: ApiValidationError[];
+}

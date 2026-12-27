@@ -9,6 +9,7 @@ interface Props {
   onView: (ticket: Ticket) => void;
   onEdit: (ticket: Ticket) => void;
   onDelete: (id: string) => void;
+  disabled?: boolean;
 }
 
 const priorityColors: Record<TicketPriority, string> = {
@@ -28,6 +29,7 @@ function TicketTable({
   onView,
   onEdit,
   onDelete,
+  disabled = false,
 }: Props) {
   return (
     <div className="overflow-x-auto rounded-lg border border-gray-200 bg-white">
@@ -98,7 +100,8 @@ function TicketTable({
                   </button>
 
                   <button
-                    className="text-red-600 hover:underline"
+                    disabled={disabled}
+                    className="text-red-600 hover:underline disabled:opacity-50"
                     onClick={() => onDelete(ticket._id)}
                   >
                     Delete

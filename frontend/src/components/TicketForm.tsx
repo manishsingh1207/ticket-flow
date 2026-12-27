@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { FormEvent } from "react";
+import { getApiError } from "../utils/api-error";
 
 import {
     PRIORITIES,
@@ -18,12 +19,14 @@ import { ticketSchema }
 
 interface Props {
     ticket?: Ticket;
-    onSubmit: (data: TicketInput) => void;
+    busy: boolean;
+    onSubmit: (data: TicketInput) => Promise<void>;
     onCancel: () => void;
 }
 
 function TicketForm({
     ticket,
+    busy,
     onSubmit,
     onCancel,
 }: Props) {
@@ -55,12 +58,21 @@ function TicketForm({
             ...previous,
             [field]: undefined,
         }));
+        setServerError("");
     }
 
-    // Submit form
-    function handleSubmit(e: FormEvent<HTMLFormElement>) {
+    const [serverError, setServerError] = useState<string>("");
+
+    async function handleSubmit(
+        e: FormEvent<HTMLFormElement>
+    ) {
         e.preventDefault();
 
+        if (busy) return;
+
+        setServerError("");
+
+        // Frontend validation
         const result = ticketSchema.safeParse(form);
 
         if (!result.success) {
@@ -78,8 +90,36 @@ function TicketForm({
         }
 
         setErrors({});
-        onSubmit(result.data);
+
+        // Submit validated data to backend
+        try {
+            await onSubmit(result.data);
+        } catch (error) {
+            const apiError = getApiError(error);
+
+            setServerError(apiError.message);
+
+            const fieldErrors: Partial<
+                Record<keyof TicketInput, string>
+            > = {};
+
+            apiError.errors.forEach((issue) => {
+                if (
+                    Object.prototype.hasOwnProperty.call(
+                        form,
+                        issue.field
+                    )
+                ) {
+                    fieldErrors[
+                        issue.field as keyof TicketInput
+                    ] = issue.message;
+                }
+            });
+
+            setErrors(fieldErrors);
+        }
     }
+
 
     const inputClass =
         "mt-1 w-full rounded-lg border border-gray-300 px-3 py-2";
@@ -102,6 +142,14 @@ function TicketForm({
                 noValidate
                 className="space-y-4"
             >
+                {serverError && (
+                    <div
+                        role="alert"
+                        className="rounded-lg bg-red-100 p-3 text-sm text-red-700"
+                    >
+                        {serverError}
+                    </div>
+                )}
                 {fields.map((field) => (
                     <label key={field.name} className="block text-sm">
                         {field.label}
@@ -193,16 +241,22 @@ function TicketForm({
                     <button
                         type="button"
                         onClick={onCancel}
-                        className="rounded-lg border px-4 py-2"
+                        disabled={busy}
+                        className="rounded-lg border px-4 py-2 disabled:opacity-50"
                     >
                         Cancel
                     </button>
 
                     <button
                         type="submit"
-                        className="rounded-lg bg-blue-600 px-4 py-2 text-white hover:bg-blue-700"
+                        disabled={busy}
+                        className="rounded-lg bg-blue-600 px-4 py-2 text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
                     >
-                        {ticket ? "Update Ticket" : "Create Ticket"}
+                        {busy
+                            ? "Please wait..."
+                            : ticket
+                                ? "Update Ticket"
+                                : "Create Ticket"}
                     </button>
 
                 </div>

@@ -1,9 +1,13 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import DashboardStats from "../components/DashboardStats";
 import TicketFilters from "../components/TicketFilters";
 import TicketTable from "../components/TicketTable";
 import TicketForm from "../components/TicketForm";
+
+import * as ticketService from "../services/ticket.service";
+
+import { getApiError } from "../utils/api-error";
 
 import type {
   Ticket,
@@ -12,47 +16,16 @@ import type {
   TicketFilterValues,
 } from "../types/ticket.types";
 
-// Temporary sample data
-const sampleTickets: Ticket[] = [
-  {
-    _id: "1",
-    title: "Payment failed",
-    description: "Payment deducted but order not confirmed.",
-    customerName: "Rahul Sharma",
-    customerEmail: "rahul@example.com",
-    priority: "High",
-    status: "Open",
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString(),
-  },
-  {
-    _id: "2",
-    title: "Unable to login",
-    description: "Customer cannot access their account.",
-    customerName: "Priya Singh",
-    customerEmail: "priya@example.com",
-    priority: "Medium",
-    status: "In Progress",
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString(),
-  },
-  {
-    _id: "3",
-    title: "Refund request",
-    description: "Customer requested a refund.",
-    customerName: "Amit Kumar",
-    customerEmail: "amit@example.com",
-    priority: "Low",
-    status: "Resolved",
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString(),
-  },
-];
-
 function Dashboard() {
 
-  const [tickets, setTickets] =
-    useState<Ticket[]>(sampleTickets);
+  // Application state
+  const [tickets, setTickets] = useState<Ticket[]>([]);
+
+  const [stats, setStats] = useState<TicketStats>({
+    total: 0,
+    open: 0,
+    resolved: 0,
+  });
 
   const [filters, setFilters] =
     useState<TicketFilterValues>({
@@ -61,103 +34,148 @@ function Dashboard() {
       priority: "",
     });
 
+  // UI state
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+
+  const [loadError, setLoadError] = useState("");
+  const [actionError, setActionError] = useState("");
+
   const [showForm, setShowForm] = useState(false);
 
   const [editingTicket, setEditingTicket] =
     useState<Ticket | undefined>();
 
-  const [viewingId, setViewingId] =
-    useState<string | null>(null);
+  const [viewingTicket, setViewingTicket] =
+    useState<Ticket | null>(null);
 
-  // Dashboard statistics
-  const stats: TicketStats = {
-    total: tickets.length,
+  // Trigger API refresh after mutations
+  const [refreshKey, setRefreshKey] = useState(0);
 
-    open: tickets.filter(
-      (ticket) => ticket.status === "Open"
-    ).length,
-
-    resolved: tickets.filter(
-      (ticket) => ticket.status === "Resolved"
-    ).length,
-  };
-
-  // Search and filtering
-  const filteredTickets = tickets.filter((ticket) => {
-    const search = filters.search.trim().toLowerCase();
-
-    const matchesSearch =
-      ticket.title.toLowerCase().includes(search) ||
-      ticket.customerEmail.toLowerCase().includes(search);
-
-    const matchesStatus =
-      !filters.status || ticket.status === filters.status;
-
-    const matchesPriority =
-      !filters.priority || ticket.priority === filters.priority;
-
-    return (
-      matchesSearch &&
-      matchesStatus &&
-      matchesPriority
-    );
-  });
-
-  // Create or update ticket
-  function handleSave(data: TicketInput) {
-    const now = new Date().toISOString();
-
-    if (editingTicket) {
-      setTickets((previous) =>
-        previous.map((ticket) =>
-          ticket._id === editingTicket._id
-            ? {
-                ...ticket,
-                ...data,
-                updatedAt: now,
-              }
-            : ticket
-        )
-      );
-    } else {
-      const newTicket: Ticket = {
-        ...data,
-        _id: crypto.randomUUID(),
-        createdAt: now,
-        updatedAt: now,
-      };
-
-      setTickets((previous) => [
-        newTicket,
-        ...previous,
-      ]);
-    }
-
-    closeForm();
+  function refresh() {
+    setRefreshKey((previous) => previous + 1);
   }
 
-  // Open edit form
-  function handleEdit(ticket: Ticket) {
-    setEditingTicket(ticket);
-    setShowForm(true);
+  // Fetch tickets and dashboard statistics
+  useEffect(() => {
+
+    const controller = new AbortController();
+
+    async function loadData() {
+      setLoading(true);
+      setLoadError("");
+
+      try {
+        const [ticketData, statsData] =
+          await Promise.all([
+            ticketService.getTickets(
+              filters,
+              controller.signal
+            ),
+            ticketService.getTicketStats(
+              controller.signal
+            ),
+          ]);
+
+        if (controller.signal.aborted) return;
+
+        setTickets(ticketData);
+        setStats(statsData);
+
+      } catch (error) {
+        if (!controller.signal.aborted) {
+          setLoadError(getApiError(error).message);
+        }
+
+      } finally {
+        if (!controller.signal.aborted) {
+          setLoading(false);
+        }
+      }
+    }
+
+    loadData();
+
+    return () => {
+      controller.abort();
+    };
+
+  }, [filters, refreshKey]);
+
+  // Create or update ticket
+  async function handleSave(data: TicketInput) {
+    setBusy(true);
+    setActionError("");
+
+    try {
+      const savedTicket = editingTicket
+        ? await ticketService.updateTicket(
+          editingTicket._id,
+          data
+        )
+        : await ticketService.createTicket(data);
+
+      setViewingTicket((previous) =>
+        previous?._id === savedTicket._id
+          ? savedTicket
+          : previous
+      );
+
+      closeForm();
+      refresh();
+
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  // View ticket details
+  async function handleView(ticket: Ticket) {
+    setBusy(true);
+    setActionError("");
+
+    try {
+      const data = await ticketService.getTicketById(
+        ticket._id
+      );
+
+      setViewingTicket(data);
+
+    } catch (error) {
+      setActionError(getApiError(error).message);
+
+    } finally {
+      setBusy(false);
+    }
   }
 
   // Delete ticket
-  function handleDelete(id: string) {
+  async function handleDelete(id: string) {
     if (!window.confirm("Delete this ticket?")) {
       return;
     }
 
-    setTickets((previous) =>
-      previous.filter((ticket) => ticket._id !== id)
-    );
+    setBusy(true);
+    setActionError("");
 
-    if (viewingId === id) {
-      setViewingId(null);
-    }
+    try {
+      await ticketService.deleteTicket(id);
 
-    if (editingTicket?._id === id) {
-      closeForm();
+      setViewingTicket((previous) =>
+        previous?._id === id ? null : previous
+      );
+
+      if (editingTicket?._id === id) {
+        closeForm();
+      }
+
+      refresh();
+
+    } catch (error) {
+      setActionError(getApiError(error).message);
+
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -165,6 +183,14 @@ function Dashboard() {
   function handleCreate() {
     setEditingTicket(undefined);
     setShowForm(true);
+    setActionError("");
+  }
+
+  // Open edit form
+  function handleEdit(ticket: Ticket) {
+    setEditingTicket(ticket);
+    setShowForm(true);
+    setActionError("");
   }
 
   // Close form
@@ -172,11 +198,6 @@ function Dashboard() {
     setShowForm(false);
     setEditingTicket(undefined);
   }
-
-  // Selected ticket details
-  const viewingTicket = tickets.find(
-    (ticket) => ticket._id === viewingId
-  );
 
   return (
     <div className="min-h-screen bg-gray-100">
@@ -189,7 +210,9 @@ function Dashboard() {
 
       <main className="mx-auto max-w-7xl space-y-6 p-6">
 
+        {/* Page heading */}
         <div className="flex flex-wrap items-center justify-between gap-3">
+
           <div>
             <h2 className="text-2xl font-bold text-gray-800">
               Support Tickets
@@ -202,23 +225,39 @@ function Dashboard() {
 
           <button
             onClick={handleCreate}
-            className="rounded-lg bg-blue-600 px-4 py-2 text-white hover:bg-blue-700"
+            disabled={busy}
+            className="rounded-lg bg-blue-600 px-4 py-2 text-white disabled:opacity-50"
           >
             + New Ticket
           </button>
+
         </div>
 
+        {/* Dashboard statistics */}
         <DashboardStats stats={stats} />
 
+        {/* Action error */}
+        {actionError && (
+          <div
+            role="alert"
+            className="rounded-lg bg-red-100 p-4 text-red-700"
+          >
+            {actionError}
+          </div>
+        )}
+
+        {/* Create/Edit form */}
         {showForm && (
           <TicketForm
             key={editingTicket?._id ?? "new"}
             ticket={editingTicket}
+            busy={busy}
             onSubmit={handleSave}
             onCancel={closeForm}
           />
         )}
 
+        {/* Ticket details */}
         {viewingTicket && (
           <section className="rounded-lg border border-gray-200 bg-white p-5">
 
@@ -228,7 +267,7 @@ function Dashboard() {
               </h3>
 
               <button
-                onClick={() => setViewingId(null)}
+                onClick={() => setViewingTicket(null)}
                 className="text-gray-500"
               >
                 Close
@@ -265,22 +304,55 @@ function Dashboard() {
           </section>
         )}
 
+        {/* Filters */}
         <TicketFilters
           filters={filters}
           onChange={setFilters}
         />
 
-        <TicketTable
-          tickets={filteredTickets}
-          onView={(ticket) => setViewingId(ticket._id)}
-          onEdit={handleEdit}
-          onDelete={handleDelete}
-        />
+        {/* Loading / Error / Success */}
+        {loading ? (
 
-        <p className="text-sm text-gray-500">
-          Showing {filteredTickets.length} of{" "}
-          {tickets.length} tickets
-        </p>
+          <div
+            role="status"
+            className="rounded-lg bg-white p-10 text-center"
+          >
+            Loading tickets...
+          </div>
+
+        ) : loadError ? (
+
+          <div
+            role="alert"
+            className="rounded-lg bg-red-100 p-5 text-red-700"
+          >
+            <p>{loadError}</p>
+
+            <button
+              onClick={refresh}
+              className="mt-3 rounded-lg bg-red-600 px-4 py-2 text-white"
+            >
+              Try Again
+            </button>
+          </div>
+
+        ) : (
+
+          <>
+            <TicketTable
+              tickets={tickets}
+              disabled={busy}
+              onView={handleView}
+              onEdit={handleEdit}
+              onDelete={handleDelete}
+            />
+
+            <p className="text-sm text-gray-500">
+              Showing {tickets.length} of {stats.total} tickets
+            </p>
+          </>
+
+        )}
 
       </main>
     </div>
